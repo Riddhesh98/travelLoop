@@ -1,0 +1,260 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TripStatus {
+  DRAFT
+  UPCOMING
+  ONGOING
+  COMPLETED
+  PUBLIC
+}
+
+enum ExpenseCategory {
+  TRANSPORT
+  STAY
+  ACTIVITIES
+  MEALS
+  SHOPPING
+  OTHER
+}
+
+enum ChecklistCategory {
+  DOCUMENTS
+  CLOTHING
+  ELECTRONICS
+  MEDICAL
+  TOILETRIES
+  OTHER
+}
+
+enum ActivityType {
+  SIGHTSEEING
+  FOOD
+  ADVENTURE
+  CULTURE
+  NATURE
+  WELLNESS
+  SHOPPING
+  OTHER
+}
+
+model User {
+  id                String             @id @default(uuid())
+  firstName         String
+  lastName          String
+  email             String             @unique
+  passwordHash      String
+  phone             String?
+  city              String?
+  country           String?
+  photoUrl          String?
+  language          String             @default("English")
+  bio               String?
+  isAdmin           Boolean            @default(false)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  trips             Trip[]
+  savedDestinations SavedDestination[]
+  savedActivities   SavedActivity[]
+  communityPosts    CommunityPost[]
+}
+
+model City {
+  id          String             @id @default(uuid())
+  name        String
+  country     String
+  region      String
+  costIndex   Int                @default(50)
+  popularity  Int                @default(50)
+  imageUrl    String?
+  createdAt   DateTime           @default(now())
+  activities  Activity[]
+  stops       TripStop[]
+  savedBy     SavedDestination[]
+
+  @@unique([name, country])
+  @@index([country])
+  @@index([region])
+}
+
+model Activity {
+  id          String             @id @default(uuid())
+  cityId      String
+  city        City               @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  type        ActivityType
+  durationMin Int
+  baseCost    Decimal            @db.Decimal(10, 2)
+  imageUrl    String?
+  createdAt   DateTime           @default(now())
+  planItems   TripActivity[]
+  savedBy     SavedActivity[]
+
+  @@index([type])
+}
+
+model Trip {
+  id              String          @id @default(uuid())
+  ownerId         String
+  owner           User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name            String
+  description     String?
+  startDate       DateTime
+  endDate         DateTime
+  budget          Decimal         @db.Decimal(10, 2)
+  status          TripStatus      @default(DRAFT)
+  coverPhotoUrl   String?
+  isPublic        Boolean         @default(false)
+  publicSlug      String?         @unique
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  stops           TripStop[]
+  expenses        Expense[]
+  checklistItems  PackingItem[]
+  notes           TripNote[]
+  communityPosts  CommunityPost[]
+  invoices        Invoice[]
+
+  @@index([ownerId])
+  @@index([status])
+}
+
+model TripStop {
+  id        String         @id @default(uuid())
+  tripId    String
+  trip      Trip           @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  cityId    String
+  city      City           @relation(fields: [cityId], references: [id])
+  startDate DateTime
+  endDate   DateTime
+  sortOrder Int
+  notes     String?
+  stayCost  Decimal        @default(0) @db.Decimal(10, 2)
+  travelCost Decimal       @default(0) @db.Decimal(10, 2)
+  items     TripActivity[]
+  tripNotes TripNote[]
+
+  @@unique([tripId, sortOrder])
+  @@index([cityId])
+}
+
+model TripActivity {
+  id          String    @id @default(uuid())
+  stopId      String
+  stop        TripStop  @relation(fields: [stopId], references: [id], onDelete: Cascade)
+  activityId  String?
+  activity    Activity? @relation(fields: [activityId], references: [id])
+  title       String
+  dayNumber   Int
+  startTime   String?
+  durationMin Int?
+  cost        Decimal   @default(0) @db.Decimal(10, 2)
+  notes       String?
+
+  @@index([stopId])
+  @@index([dayNumber])
+}
+
+model Expense {
+  id          String          @id @default(uuid())
+  tripId      String
+  trip        Trip            @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  category    ExpenseCategory
+  description String
+  amount      Decimal         @db.Decimal(10, 2)
+  spentOn     DateTime?
+  createdAt   DateTime        @default(now())
+
+  @@index([tripId, category])
+}
+
+model PackingItem {
+  id        String            @id @default(uuid())
+  tripId    String
+  trip      Trip              @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  category  ChecklistCategory
+  label     String
+  isPacked  Boolean           @default(false)
+  sortOrder Int               @default(0)
+  createdAt DateTime          @default(now())
+}
+
+model TripNote {
+  id        String    @id @default(uuid())
+  tripId    String
+  trip      Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  stopId    String?
+  stop      TripStop? @relation(fields: [stopId], references: [id], onDelete: SetNull)
+  title     String
+  body      String
+  dayNumber Int?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model CommunityPost {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tripId    String?
+  trip      Trip?    @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  title     String
+  body      String
+  rating    Int?
+  imageUrl  String?
+  createdAt DateTime @default(now())
+}
+
+model SavedDestination {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cityId    String
+  city      City     @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, cityId])
+}
+
+model SavedActivity {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activityId String
+  activity   Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, activityId])
+}
+
+model Invoice {
+  id            String        @id @default(uuid())
+  tripId        String
+  trip          Trip          @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  invoiceNumber String        @unique
+  status        String        @default("pending")
+  subtotal      Decimal       @db.Decimal(10, 2)
+  tax           Decimal       @db.Decimal(10, 2)
+  discount      Decimal       @default(0) @db.Decimal(10, 2)
+  total         Decimal       @db.Decimal(10, 2)
+  generatedAt   DateTime      @default(now())
+  items         InvoiceItem[]
+}
+
+model InvoiceItem {
+  id          String  @id @default(uuid())
+  invoiceId   String
+  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  category    String
+  description String
+  quantity    String
+  unitCost    Decimal @db.Decimal(10, 2)
+  amount      Decimal @db.Decimal(10, 2)
+}
